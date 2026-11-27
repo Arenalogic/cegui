@@ -72,6 +72,7 @@ template <typename T>
 void OpenGLRenderTarget<T>::draw(const RenderQueue& queue)
 {
     queue.draw();
+    d_owner.flushBatches();
 }
 
 //----------------------------------------------------------------------------//
@@ -96,6 +97,8 @@ const Rectf& OpenGLRenderTarget<T>::getArea() const
 template <typename T>
 void OpenGLRenderTarget<T>::activate()
 {
+    d_owner.flushBatches();
+
     glViewport(static_cast<GLsizei>(d_area.left()),
                static_cast<GLsizei>(d_area.top()),
                static_cast<GLsizei>(d_area.getWidth()),
@@ -113,6 +116,7 @@ void OpenGLRenderTarget<T>::activate()
 template <typename T>
 void OpenGLRenderTarget<T>::deactivate()
 {
+    d_owner.flushBatches();
 }
 
 //----------------------------------------------------------------------------//

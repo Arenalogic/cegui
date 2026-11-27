@@ -34,6 +34,7 @@ namespace CEGUI
     class OpenGL3Shader;
     class OpenGL3ShaderManager;
     class OpenGL3StateChangeWrapper;
+    class OpenGL3GeometryBuffer;
 
 /*!
 \brief
@@ -222,10 +223,18 @@ public:
     // base class overrides / abstract function implementations
     void beginRendering();
     void endRendering();
+    void flushBatches();
+    void onTextureDestroyed(GLuint texture);
     Sizef getAdjustedTextureSize(const Sizef& sz) const;
     bool isS3TCSupported() const;
     void setupRenderingBlendMode(const BlendMode mode,
                                  const bool force = false);
+
+    //! Queue a standard (non-effect) geometry buffer into the shared streaming VAO/VBO.
+    void submitGeometryBuffer(const OpenGL3GeometryBuffer& buffer);
+
+    //! Reset cached shader/matrix/state after a custom RenderEffect draw.
+    void invalidateCachedRenderState();
 
 private:
     //! Overrides
@@ -267,6 +276,31 @@ private:
     //! init the extra GL states enabled via enableExtraStateSettings
     void setupExtraStates();
 
+    //! Create/configure/destroy the shared VAO and streaming VBO used for batched draws.
+    void initialiseSharedBuffers();
+    void configureSharedVertexArray() const;
+    void deinitialiseSharedBuffers();
+
+    struct SharedVertex
+    {
+        float tex[2];
+        float colour[4];
+        float position[3];
+    };
+
+    struct PendingBatch
+    {
+        GLuint texture;
+        BlendMode blendMode;
+        bool clip;
+        GLint scissorX;
+        GLint scissorY;
+        GLint scissorW;
+        GLint scissorH;
+        GLint firstVertex;
+        GLsizei vertexCount;
+    };
+
     //! The OpenGL shader we will use usually
     OpenGL3Shader* d_shaderStandard;
     //! Position variable location inside the shader, for OpenGL
@@ -285,6 +319,15 @@ private:
     bool d_s3tcSupported;
     //! pointer to a helper that creates TextureTargets supported by the system.
     OGLTextureTargetFactory* d_textureTargetFactory;
+    //! Shared VAO and streaming VBO for coalesced standard-shader geometry draws.
+    GLuint d_sharedVAO;
+    GLuint d_sharedVBO;
+    GLsizeiptr d_sharedVBOCapacityBytes;
+    std::vector<SharedVertex> d_pendingVertices;
+    std::vector<PendingBatch> d_pendingBatches;
+    bool d_inRendering;
+    bool d_uploadedMatrixValid;
+    float d_uploadedMatrix[16];
 };
 
 }

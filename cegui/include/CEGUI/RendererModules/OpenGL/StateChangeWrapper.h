@@ -93,6 +93,10 @@ public:
     void viewport(GLint x, GLint y, GLsizei width, GLsizei height);
     void scissor(GLint x, GLint y, GLsizei width, GLsizei height);
     void bindBuffer(GLenum target, GLuint buffer);
+    void setScissorTestEnabled(bool enabled);
+    void bindTexture2D(GLuint texture);
+    void invalidateTexture2D(GLuint texture);
+    void useProgram(GLuint program);
 
 protected:
     GLuint                      d_vertexArrayObject;
@@ -101,6 +105,9 @@ protected:
     PortParams                  d_viewPortParams;
     PortParams                  d_scissorParams;
     BindBufferParams            d_bindBufferParams;
+    int                         d_scissorEnabled;
+    GLuint                      d_boundTexture2D;
+    GLuint                      d_activeProgram;
 };
 
 } // End of  CEGUI namespace section

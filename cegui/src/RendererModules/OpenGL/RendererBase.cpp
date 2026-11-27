@@ -283,6 +283,8 @@ void OpenGLRendererBase::destroyTexture(const String& name)
 
     if (d_textures.end() != i)
     {
+        const GLuint texId = i->second ? i->second->getOpenGLTexture() : 0;
+        onTextureDestroyed(texId);
         logTextureDestruction(name);
         CEGUI_DELETE_AO i->second;
         d_textures.erase(i);
@@ -385,6 +387,8 @@ void OpenGLRendererBase::enableExtraStateSettings(bool setting)
 //----------------------------------------------------------------------------//
 void OpenGLRendererBase::grabTextures()
 {
+    flushBatches();
+
     // perform grab operations for texture targets
     TextureTargetList::iterator target_iterator = d_textureTargets.begin();
     for (; target_iterator != d_textureTargets.end(); ++target_iterator)
@@ -455,7 +459,11 @@ const mat4Pimpl* OpenGLRendererBase::getViewProjectionMatrix()
 //----------------------------------------------------------------------------//
 void OpenGLRendererBase::setViewProjectionMatrix(const mat4Pimpl* viewProjectionMatrix)
 {
-    *d_viewProjectionMatrix = *viewProjectionMatrix;
+    if (d_viewProjectionMatrix->d_matrix != viewProjectionMatrix->d_matrix)
+    {
+        flushBatches();
+        *d_viewProjectionMatrix = *viewProjectionMatrix;
+    }
 }
 
 //----------------------------------------------------------------------------//
@@ -467,7 +475,11 @@ const CEGUI::Rectf& OpenGLRendererBase::getActiveViewPort()
 //----------------------------------------------------------------------------//
 void OpenGLRendererBase::setActiveRenderTarget(RenderTarget* renderTarget)
 {
-    d_activeRenderTarget = renderTarget;
+    if (d_activeRenderTarget != renderTarget)
+    {
+        flushBatches();
+        d_activeRenderTarget = renderTarget;
+    }
 }
 
 //----------------------------------------------------------------------------//

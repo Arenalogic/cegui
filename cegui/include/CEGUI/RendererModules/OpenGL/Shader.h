@@ -89,6 +89,8 @@ public:
 
     void link();
 
+    GLuint getProgram() const { return d_program; }
+
 private:
     GLuint compile(GLuint type, const std::string &source);
 

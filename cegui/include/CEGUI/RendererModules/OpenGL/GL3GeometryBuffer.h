@@ -55,9 +55,11 @@ public:
     void reset();
 
 protected:
-    //! OpenGL vao used for the vertices
+    friend class OpenGL3Renderer;
+
+    //! OpenGL vao used for the vertices (lazy-allocated for RenderEffect buffers)
     GLuint d_verticesVAO;
-    //! OpenGL vbo containing all vertex data
+    //! OpenGL vbo containing all vertex data (lazy-allocated for RenderEffect buffers)
     GLuint d_verticesVBO;
     //! Reference to the OpenGL shader inside the Renderer, that is used to render all geometry
     CEGUI::OpenGL3Shader*& d_shader;
@@ -73,6 +75,8 @@ protected:
     OpenGL3StateChangeWrapper* d_glStateChanger;
     //! Size of the buffer that is currently in use
     GLuint d_bufferSize;
+    //! True when d_vertices changed since the last per-buffer VBO upload
+    mutable bool d_bufferDirty;
 };
 
 }

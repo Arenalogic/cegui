@@ -140,12 +140,15 @@ OpenGL3StateChangeWrapper::~OpenGL3StateChangeWrapper()
 
 void OpenGL3StateChangeWrapper::reset()
 {
-    d_vertexArrayObject = -1;
+    d_vertexArrayObject = static_cast<GLuint>(-1);
     d_blendFuncParams.reset();
     d_blendFuncSeperateParams.reset();
     d_viewPortParams.reset();
     d_scissorParams.reset();
     d_bindBufferParams.reset();
+    d_scissorEnabled = -1;
+    d_boundTexture2D = static_cast<GLuint>(-1);
+    d_activeProgram = static_cast<GLuint>(-1);
 }
 
 void OpenGL3StateChangeWrapper::bindVertexArray(GLuint vertexArray)
@@ -191,6 +194,43 @@ void OpenGL3StateChangeWrapper::bindBuffer(GLenum target, GLuint buffer)
     bool callIsRedundant = d_bindBufferParams.equal(target, buffer);
     if(!callIsRedundant)
         glBindBuffer(target, buffer);
+}
+
+void OpenGL3StateChangeWrapper::setScissorTestEnabled(bool enabled)
+{
+    const int wanted = enabled ? 1 : 0;
+    if (d_scissorEnabled != wanted)
+    {
+        if (enabled)
+            glEnable(GL_SCISSOR_TEST);
+        else
+            glDisable(GL_SCISSOR_TEST);
+        d_scissorEnabled = wanted;
+    }
+}
+
+void OpenGL3StateChangeWrapper::bindTexture2D(GLuint texture)
+{
+    if (d_boundTexture2D != texture)
+    {
+        glBindTexture(GL_TEXTURE_2D, texture);
+        d_boundTexture2D = texture;
+    }
+}
+
+void OpenGL3StateChangeWrapper::invalidateTexture2D(GLuint texture)
+{
+    if (d_boundTexture2D == texture)
+        d_boundTexture2D = static_cast<GLuint>(-1);
+}
+
+void OpenGL3StateChangeWrapper::useProgram(GLuint program)
+{
+    if (d_activeProgram != program)
+    {
+        glUseProgram(program);
+        d_activeProgram = program;
+    }
 }
 
 

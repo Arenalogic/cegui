@@ -47,15 +47,17 @@ namespace CEGUI
 //----------------------------------------------------------------------------//
 OpenGL3GeometryBuffer::OpenGL3GeometryBuffer(OpenGL3Renderer& owner) :
     OpenGLGeometryBufferBase(owner),
+    d_verticesVAO(0),
+    d_verticesVBO(0),
     d_shader(owner.getShaderStandard()),
     d_shaderPosLoc(owner.getShaderStandardPositionLoc()),
     d_shaderTexCoordLoc(owner.getShaderStandardTexCoordLoc()),
     d_shaderColourLoc(owner.getShaderStandardColourLoc()),
     d_shaderStandardMatrixLoc(owner.getShaderStandardMatrixUniformLoc()),
     d_glStateChanger(owner.getOpenGLStateChanger()),
-    d_bufferSize(0)
+    d_bufferSize(0),
+    d_bufferDirty(false)
 {
-    initialiseOpenGLBuffers();
 }
 
 //----------------------------------------------------------------------------//
@@ -67,6 +69,26 @@ OpenGL3GeometryBuffer::~OpenGL3GeometryBuffer()
 //----------------------------------------------------------------------------//
 void OpenGL3GeometryBuffer::draw() const
 {
+    OpenGL3Renderer* renderer = static_cast<OpenGL3Renderer*>(d_owner);
+
+    // Standard path (no custom RenderEffect): skip empty buffers and coalesce
+    // into the renderer-owned shared VAO + streaming VBO.
+    if (!d_effect)
+    {
+        if (d_batches.empty() || d_vertices.empty())
+            return;
+
+        renderer->submitGeometryBuffer(*this);
+        return;
+    }
+
+    // Custom RenderEffect path: flush preceding standard batches first to preserve
+    // exact painter's order, then upload lazily and render using our dedicated VAO/VBO.
+    renderer->flushBatches();
+
+    if (d_verticesVBO == 0 || d_bufferDirty)
+        const_cast<OpenGL3GeometryBuffer*>(this)->updateOpenGLBuffers();
+
     CEGUI::Rectf viewPort = d_owner->getActiveViewPort();
 
     d_glStateChanger->scissor(static_cast<GLint>(d_clipRect.left()),
@@ -79,6 +101,7 @@ void OpenGL3GeometryBuffer::draw() const
         updateMatrix();
 
     // Send ModelViewProjection matrix to shader
+    d_glStateChanger->useProgram(d_shader->getProgram());
     glm::mat4 modelViewProjectionMatrix = d_owner->getViewProjectionMatrix()->d_matrix * d_matrix->d_matrix;
     glUniformMatrix4fv(d_shaderStandardMatrixLoc, 1, GL_FALSE, glm::value_ptr(modelViewProjectionMatrix));
 
@@ -97,16 +120,14 @@ void OpenGL3GeometryBuffer::draw() const
         configureVertexArray();
     }
 
-    const int pass_count = d_effect ? d_effect->getPassCount() : 1;
-     size_t pos = 0;
+    const int pass_count = d_effect->getPassCount();
     for (int pass = 0; pass < pass_count; ++pass)
     {
         // set up RenderEffect
-        if (d_effect)
-            d_effect->performPreRenderFunctions(pass);
+        d_effect->performPreRenderFunctions(pass);
 
         // draw the batches
-       
+        size_t pos = 0;
         BatchList::const_iterator i = d_batches.begin();
         for ( ; i != d_batches.end(); ++i)
         {
@@ -127,9 +148,9 @@ void OpenGL3GeometryBuffer::draw() const
         }
     }
 
-    // clean up RenderEffect
-    if (d_effect)
-        d_effect->performPostRenderFunctions();
+    // clean up RenderEffect and reset cached renderer state in case the effect altered GL
+    d_effect->performPostRenderFunctions();
+    renderer->invalidateCachedRenderState();
 }
 
 //----------------------------------------------------------------------------//
@@ -137,46 +158,49 @@ void OpenGL3GeometryBuffer::appendGeometry(const Vertex* const vbuff,
     uint vertex_count)
 {
     OpenGLGeometryBufferBase::appendGeometry(vbuff, vertex_count);
-    updateOpenGLBuffers();
+    d_bufferDirty = true;
 }
 
 //----------------------------------------------------------------------------//
 void OpenGL3GeometryBuffer::reset()
 {
     OpenGLGeometryBufferBase::reset();
-    updateOpenGLBuffers();
+    d_bufferDirty = true;
 }
 
 //----------------------------------------------------------------------------//
 void OpenGL3GeometryBuffer::initialiseOpenGLBuffers()
 {
+    if (d_verticesVBO != 0)
+        return;
+
     if (OpenGLInfo::getSingleton().isVaoSupported())
     {
         glGenVertexArrays(1, &d_verticesVAO);
-        glBindVertexArray(d_verticesVAO);
+        d_glStateChanger->bindVertexArray(d_verticesVAO);
     }
 
     // Generate position vbo
     glGenBuffers(1, &d_verticesVBO);
 
-    // This binds and sets up a vbo. The 
+    // This binds and sets up a vbo.
     configureVertexArray();
     glBufferData(GL_ARRAY_BUFFER, 0, 0, GL_DYNAMIC_DRAW);
 
     if (OpenGLInfo::getSingleton().isVaoSupported())
     {
         // Unbind Vertex Attribute Array (VAO)
-        glBindVertexArray(0);
+        d_glStateChanger->bindVertexArray(0);
     }
 
-    // Unbind array and element array buffers
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    // Unbind array buffer
+    d_glStateChanger->bindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 //----------------------------------------------------------------------------//
 void OpenGL3GeometryBuffer::configureVertexArray() const
 {
-    glBindBuffer(GL_ARRAY_BUFFER, d_verticesVBO);
+    d_glStateChanger->bindBuffer(GL_ARRAY_BUFFER, d_verticesVBO);
     GLsizei stride = 9 * sizeof(GLfloat);
 
     glVertexAttribPointer(d_shaderTexCoordLoc, 2, GL_FLOAT, GL_FALSE, stride, 0);
@@ -192,14 +216,25 @@ void OpenGL3GeometryBuffer::configureVertexArray() const
 //----------------------------------------------------------------------------//
 void OpenGL3GeometryBuffer::deinitialiseOpenGLBuffers()
 {
-    if (OpenGLInfo::getSingleton().isVaoSupported())
+    if (d_verticesVAO != 0)
+    {
         glDeleteVertexArrays(1, &d_verticesVAO);
-    glDeleteBuffers(1, &d_verticesVBO);
+        d_verticesVAO = 0;
+    }
+    if (d_verticesVBO != 0)
+    {
+        glDeleteBuffers(1, &d_verticesVBO);
+        d_verticesVBO = 0;
+    }
+    d_bufferSize = 0;
 }
 
 //----------------------------------------------------------------------------//
 void OpenGL3GeometryBuffer::updateOpenGLBuffers()
 {
+    if (d_verticesVBO == 0)
+        initialiseOpenGLBuffers();
+
     bool needNewBuffer = false;
     unsigned int vertexCount = d_vertices.size();
 
@@ -223,10 +258,12 @@ void OpenGL3GeometryBuffer::updateOpenGLBuffers()
     {
         glBufferData(GL_ARRAY_BUFFER, dataSize, data, GL_DYNAMIC_DRAW);
     }
-    else
+    else if (dataSize > 0)
     {
         glBufferSubData(GL_ARRAY_BUFFER, 0, dataSize, data);
     }
+
+    d_bufferDirty = false;
 }
 
 //----------------------------------------------------------------------------//

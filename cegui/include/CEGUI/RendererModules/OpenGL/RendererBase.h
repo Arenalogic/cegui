@@ -202,6 +202,12 @@ public:
     */
     RenderTarget* getActiveRenderTarget();
 
+    //! Flush any queued geometry batches before target, state, or texture transitions.
+    virtual void flushBatches() {}
+
+    //! Notify renderer that a GL texture handle is about to be deleted.
+    virtual void onTextureDestroyed(GLuint /*texture*/) {}
+
     /*!
     \brief
         Returns if the texture coordinate system is vertically flipped or not. The original of a

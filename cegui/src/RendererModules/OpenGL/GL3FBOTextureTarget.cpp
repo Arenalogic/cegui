@@ -73,6 +73,8 @@ void OpenGL3FBOTextureTarget::declareRenderSize(const Sizef& sz)
 //----------------------------------------------------------------------------//
 void OpenGL3FBOTextureTarget::activate()
 {
+    d_owner.flushBatches();
+
     // remember previously bound FBO to make sure we set it back
     // when deactivating
     glGetIntegerv(GL_FRAMEBUFFER_BINDING,
@@ -87,6 +89,8 @@ void OpenGL3FBOTextureTarget::activate()
 //----------------------------------------------------------------------------//
 void OpenGL3FBOTextureTarget::deactivate()
 {
+    d_owner.flushBatches();
+
     OpenGLTextureTarget::deactivate();
 
     // switch back to rendering to the previously bound framebuffer
@@ -96,6 +100,8 @@ void OpenGL3FBOTextureTarget::deactivate()
 //----------------------------------------------------------------------------//
 void OpenGL3FBOTextureTarget::clear()
 {
+    d_owner.flushBatches();
+
     const Sizef sz(d_area.getSize());
     // Some drivers crash when clearing a 0x0 RTT. This is a workaround for
     // those cases.
@@ -186,6 +192,8 @@ void OpenGL3FBOTextureTarget::initialiseRenderTexture()
 //----------------------------------------------------------------------------//
 void OpenGL3FBOTextureTarget::resizeRenderTexture()
 {
+    d_owner.flushBatches();
+
     // save old texture binding
     GLuint old_tex;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, reinterpret_cast<GLint*>(&old_tex));

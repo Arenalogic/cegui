@@ -328,6 +328,8 @@ void OpenGLTexture::setTextureSize(const Sizef& sz)
 //----------------------------------------------------------------------------//
 void OpenGLTexture::setTextureSize_impl(const Sizef& sz)
 {
+    d_owner.flushBatches();
+
     const Sizef size(d_owner.getAdjustedTextureSize(sz));
     d_size = size;
 
@@ -417,6 +419,8 @@ void OpenGLTexture::restoreTexture()
 //----------------------------------------------------------------------------//
 void OpenGLTexture::blitFromMemory(const void* sourceData, const Rectf& area)
 {
+    d_owner.flushBatches();
+
     // save old texture binding
     GLuint old_tex;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, reinterpret_cast<GLint*>(&old_tex));
@@ -553,6 +557,8 @@ void OpenGLTexture::cleanupOpenGLTexture()
     // otherwise delete any OpenGL texture associated with this object.
     else
     {
+        if (d_ogltexture != 0)
+            d_owner.onTextureDestroyed(d_ogltexture);
         glDeleteTextures(1, &d_ogltexture);
         d_ogltexture = 0;
     }
