@@ -44,11 +44,16 @@ namespace
 // largest GUI picture is 4000 x 4000).
 const png_uint_32 kMaxDimension = 16384;
 
-struct MemoryReader
+// What one decode reads and what libpng said about it. The libpng callbacks
+// only copy messages into these fixed buffers (they never allocate, log or
+// throw); load() logs them after the libpng structs are gone.
+struct DecodeState
 {
     const CEGUI::uint8* data;
     size_t size;
     size_t offset;
+    char error[160];
+    char warning[160];
 };
 
 struct Decoded
@@ -59,26 +64,47 @@ struct Decoded
     png_uint_32 height;
 };
 
-void readFromMemory(png_structp png, png_bytep out, png_size_t count)
+// Owns the libpng read structs: they are destroyed on every way out of load(),
+// a C++ exception included.
+struct ReadStructs
 {
-    MemoryReader* reader = static_cast<MemoryReader*>(png_get_io_ptr(png));
-    if (count > reader->size - reader->offset)
-        png_error(png, "the image data ends early");
-    std::memcpy(out, reader->data + reader->offset, count);
-    reader->offset += count;
+    png_structp png;
+    png_infop info;
+
+    ReadStructs() : png(0), info(0) {}
+    ~ReadStructs() { if (png != 0) png_destroy_read_struct(&png, info != 0 ? &info : 0, 0); }
+};
+
+void copyMessage(char* to, size_t capacity, png_const_charp message)
+{
+    const char* from = message != 0 ? message : "unknown error";
+    size_t i = 0;
+    for (; i + 1 < capacity && from[i] != '\0'; ++i)
+        to[i] = from[i];
+    to[i] = '\0';
 }
 
-void logError(png_structp png, png_const_charp message)
+void readFromMemory(png_structp png, png_bytep out, png_size_t count)
 {
-    CEGUI::Logger::getSingleton().logEvent(
-        CEGUI::String("LibpngImageCodec: ") + message, CEGUI::Errors);
+    DecodeState* state = static_cast<DecodeState*>(png_get_io_ptr(png));
+    if (count > state->size - state->offset)
+        png_error(png, "the image data ends early");
+    std::memcpy(out, state->data + state->offset, count);
+    state->offset += count;
+}
+
+void onError(png_structp png, png_const_charp message)
+{
+    DecodeState* state = static_cast<DecodeState*>(png_get_error_ptr(png));
+    copyMessage(state->error, sizeof(state->error), message);
     png_longjmp(png, 1);
 }
 
-void logWarning(png_structp, png_const_charp message)
+void onWarning(png_structp png, png_const_charp message)
 {
-    CEGUI::Logger::getSingleton().logEvent(
-        CEGUI::String("LibpngImageCodec: ") + message, CEGUI::Warnings);
+    DecodeState* state = static_cast<DecodeState*>(png_get_error_ptr(png));
+    if (state->warning[0] == '\0')
+        copyMessage(state->warning, sizeof(state->warning), message);
 }
 
 #ifdef _MSC_VER
@@ -87,14 +113,14 @@ void logWarning(png_structp, png_const_charp message)
 #endif
 
 // Decodes into out as 8-bit RGBA, top-left pixel first, straight alpha and no
-// gamma correction. A libpng error longjmps back here; only out (reached
-// through a reference) and the libpng structs live across the setjmp.
-bool decode(png_structp png, png_infop info, MemoryReader& reader, Decoded& out)
+// gamma correction, and reads the stream to its IEND. A libpng error longjmps
+// back here; only out (reached through a reference) and the libpng structs
+// live across the setjmp.
+bool decode(png_structp png, png_infop info, Decoded& out)
 {
     if (setjmp(png_jmpbuf(png)))
         return false;
 
-    png_set_read_fn(png, &reader, &readFromMemory);
     png_set_user_limits(png, kMaxDimension, kMaxDimension);
     png_read_info(png, info);
 
@@ -120,6 +146,7 @@ bool decode(png_structp png, png_infop info, MemoryReader& reader, Decoded& out)
         out.rows[y] = &out.pixels[y * rowBytes];
 
     png_read_image(png, &out.rows[0]);
+    png_read_end(png, 0);
     return true;
 }
 
@@ -147,32 +174,51 @@ Texture* LibpngImageCodec::load(const RawDataContainer& data, Texture* result)
         return 0;
     }
 
-    png_structp png = png_create_read_struct(PNG_LIBPNG_VER_STRING, 0, &logError, &logWarning);
-    if (png == 0)
-        return 0;
-    png_infop info = png_create_info_struct(png);
-    if (info == 0)
-    {
-        png_destroy_read_struct(&png, 0, 0);
-        return 0;
-    }
+    DecodeState state;
+    state.data = data.getDataPtr();
+    state.size = data.getSize();
+    state.offset = 0;
+    state.error[0] = '\0';
+    state.warning[0] = '\0';
 
-    MemoryReader reader = { data.getDataPtr(), data.getSize(), 0 };
     Decoded decoded;
     bool decodedOk = false;
-    CEGUI_TRY
+    bool outOfMemory = false;
     {
-        decodedOk = decode(png, info, reader, decoded);
+        ReadStructs structs;
+        structs.png = png_create_read_struct(PNG_LIBPNG_VER_STRING, &state, &onError, &onWarning);
+        if (structs.png != 0)
+            structs.info = png_create_info_struct(structs.png);
+        if (structs.info == 0)
+        {
+            outOfMemory = true;
+        }
+        else
+        {
+            png_set_read_fn(structs.png, &state, &readFromMemory);
+            CEGUI_TRY
+            {
+                decodedOk = decode(structs.png, structs.info, decoded);
+            }
+            CEGUI_CATCH(std::bad_alloc&)
+            {
+                outOfMemory = true;
+            }
+        }
     }
-    CEGUI_CATCH(std::bad_alloc&)
-    {
-        Logger::getSingleton().logEvent(
-            "LibpngImageCodec: out of memory decoding the image", Errors);
-    }
-    png_destroy_read_struct(&png, &info, 0);
 
-    if (!decodedOk || decoded.width == 0 || decoded.height == 0)
+    if (state.warning[0] != '\0')
+        Logger::getSingleton().logEvent(String("LibpngImageCodec: ") + state.warning, Warnings);
+    if (outOfMemory)
+    {
+        Logger::getSingleton().logEvent("LibpngImageCodec: out of memory decoding the image", Errors);
         return 0;
+    }
+    if (!decodedOk || decoded.width == 0 || decoded.height == 0)
+    {
+        Logger::getSingleton().logEvent(String("LibpngImageCodec: ") + state.error, Errors);
+        return 0;
+    }
 
     result->loadFromMemory(&decoded.pixels[0],
                            Sizef(static_cast<float>(decoded.width), static_cast<float>(decoded.height)),

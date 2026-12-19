@@ -48,8 +48,10 @@ namespace CEGUI
   \brief
   Image codec based on libpng. It decodes PNG only, into 8-bit RGBA with
   the top-left pixel first and straight (not premultiplied) alpha, and
-  applies no gamma correction: the pixels the FreeImage codec produced.
-  Any other data is refused (load returns 0) and logged.
+  applies no gamma correction. For PNGs that are untagged or tagged gAMA
+  1/2.2 these are the pixels the FreeImage codec produced (FreeImage
+  corrected other gAMA values). A stream that is not a complete PNG, up to
+  its IEND, is refused (load returns 0) and logged.
 */
 class CEGUILIBPNGIMAGECODEC_API LibpngImageCodec : public ImageCodec
 {
