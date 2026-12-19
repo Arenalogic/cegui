@@ -125,6 +125,7 @@ find_package(RapidXML)
 
 find_package(DevIL)
 find_package(freeimage)
+find_package(PNG)
 find_package(SILLY)
 find_package(Corona)
 find_package(PVRTools)
@@ -213,6 +214,8 @@ option( CEGUI_BUILD_XMLPARSER_TINYXML2 "Specifies whether to build the TinyXML2 
 
 option( CEGUI_BUILD_IMAGECODEC_SILLY "Specifies whether to build the SILLY based ImageCodec module" ${SILLY_FOUND} )
 option( CEGUI_BUILD_IMAGECODEC_DEVIL "Specifies whether to build the DevIL based ImageCodec module" ${IL_FOUND} )
+# Arenalogic fork: the libpng based codec replaces FreeImage (dead upstream, open advisories) in ACT.
+option( CEGUI_BUILD_IMAGECODEC_LIBPNG "Specifies whether to build the libpng based (PNG only) ImageCodec module" ${PNG_FOUND} )
 option( CEGUI_BUILD_IMAGECODEC_FREEIMAGE "Specifies whether to build the FreeImage based ImageCodec module" ${freeimage_FOUND} )
 option( CEGUI_BUILD_IMAGECODEC_CORONA "Specifies whether to build the Corona based ImageCodec module" ${CORONA_FOUND} )
 option( CEGUI_BUILD_IMAGECODEC_STB "Specifies whether to build the STB based ImageCodec module" FALSE )
@@ -456,6 +459,7 @@ cegui_set_module_name( CEGUI_LIBXML2_PARSER_LIBNAME CEGUILibXMLParser )
 # ImageCodec module names
 cegui_set_module_name( CEGUI_SILLY_IMAGECODEC_LIBNAME CEGUISILLYImageCodec )
 cegui_set_module_name( CEGUI_DEVIL_IMAGECODEC_LIBNAME CEGUIDevILImageCodec )
+cegui_set_module_name( CEGUI_LIBPNG_IMAGECODEC_LIBNAME CEGUILibpngImageCodec )
 cegui_set_module_name( CEGUI_FREEIMAGE_IMAGECODEC_LIBNAME CEGUIFreeImageImageCodec )
 cegui_set_module_name( CEGUI_CORONA_IMAGECODEC_LIBNAME CEGUICoronaImageCodec )
 cegui_set_module_name( CEGUI_TGA_IMAGECODEC_LIBNAME CEGUITGAImageCodec )
@@ -531,7 +535,10 @@ endif()
 # Select one of the image codec modules to be the default, warning if none are
 # available.
 ################################################################################
-if (CEGUI_BUILD_IMAGECODEC_SILLY)
+if (CEGUI_BUILD_IMAGECODEC_LIBPNG)
+    set( CEGUI_OPTION_DEFAULT_IMAGECODEC "LibpngImageCodec" CACHE STRING "Specifies the ImageCodec module to use as the default" )
+    set( CEGUI_STATIC_IMAGECODEC_MODULE ${CEGUI_LIBPNG_IMAGECODEC_LIBNAME} CACHE STRING "Specifies image codec library to link to samples in static builds." )
+elseif (CEGUI_BUILD_IMAGECODEC_SILLY)
     set( CEGUI_OPTION_DEFAULT_IMAGECODEC "SILLYImageCodec" CACHE STRING "Specifies the ImageCodec module to use as the default" )
     set( CEGUI_STATIC_IMAGECODEC_MODULE ${CEGUI_SILLY_IMAGECODEC_LIBNAME} CACHE STRING "Specifies image codec library to link to samples in static builds." )
 elseif (CEGUI_BUILD_IMAGECODEC_DEVIL)
@@ -559,6 +566,7 @@ appropriate.")
 endif()
 
 if(CEGUI_BUILD_DYNAMIC_CONFIGURATION)
+    cegui_defaultmodule_sanity_test(CEGUI_OPTION_DEFAULT_IMAGECODEC "LibpngImageCodec" CEGUI_BUILD_IMAGECODEC_LIBPNG)
     cegui_defaultmodule_sanity_test(CEGUI_OPTION_DEFAULT_IMAGECODEC "SILLYImageCodec" CEGUI_BUILD_IMAGECODEC_SILLY)
     cegui_defaultmodule_sanity_test(CEGUI_OPTION_DEFAULT_IMAGECODEC "DevILImageCodec" CEGUI_BUILD_IMAGECODEC_DEVIL)
     cegui_defaultmodule_sanity_test(CEGUI_OPTION_DEFAULT_IMAGECODEC "FreeImageImageCodec" CEGUI_BUILD_IMAGECODEC_FREEIMAGE)
@@ -569,6 +577,7 @@ if(CEGUI_BUILD_DYNAMIC_CONFIGURATION)
 endif()
 
 if (CEGUI_BUILD_STATIC_CONFIGURATION)
+    cegui_defaultmodule_sanity_test(CEGUI_STATIC_IMAGECODEC_MODULE ${CEGUI_LIBPNG_IMAGECODEC_LIBNAME} CEGUI_BUILD_IMAGECODEC_LIBPNG)
     cegui_defaultmodule_sanity_test(CEGUI_STATIC_IMAGECODEC_MODULE ${CEGUI_SILLY_IMAGECODEC_LIBNAME} CEGUI_BUILD_IMAGECODEC_SILLY)
     cegui_defaultmodule_sanity_test(CEGUI_STATIC_IMAGECODEC_MODULE ${CEGUI_DEVIL_IMAGECODEC_LIBNAME} CEGUI_BUILD_IMAGECODEC_DEVIL)
     cegui_defaultmodule_sanity_test(CEGUI_STATIC_IMAGECODEC_MODULE ${CEGUI_FREEIMAGE_IMAGECODEC_LIBNAME} CEGUI_BUILD_IMAGECODEC_FREEIMAGE)

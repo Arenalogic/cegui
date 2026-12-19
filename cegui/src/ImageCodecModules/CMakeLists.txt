@@ -6,6 +6,10 @@ if (CEGUI_BUILD_IMAGECODEC_DEVIL)
     add_subdirectory(DevIL)
 endif()
 
+if (CEGUI_BUILD_IMAGECODEC_LIBPNG)
+    add_subdirectory(Libpng)
+endif()
+
 if (CEGUI_BUILD_IMAGECODEC_FREEIMAGE)
     add_subdirectory(FreeImage)
 endif()

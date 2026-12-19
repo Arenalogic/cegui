@@ -58,6 +58,7 @@ setting CMake options and regenerating, rather than editing directly.
 // not actually include them in the final distribution (or some other
 // event that we do not have control over)
 //////////////////////////////////////////////////////////////////////////
+#cmakedefine CEGUI_BUILD_IMAGECODEC_LIBPNG
 #cmakedefine CEGUI_BUILD_IMAGECODEC_SILLY
 #cmakedefine CEGUI_BUILD_IMAGECODEC_DEVIL
 #cmakedefine CEGUI_BUILD_IMAGECODEC_FREEIMAGE
